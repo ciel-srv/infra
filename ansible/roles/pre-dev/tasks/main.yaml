@@ -1,0 +1,6 @@
+---
+- name: Ensure homebrew installed
+  shell: |
+    /usr/bin/env bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  args:
+    creates: "{{ homebrew_install_path }}/bin/brew"

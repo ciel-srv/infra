@@ -1,0 +1,11 @@
+---
+developer_config_repo: "https://github.com/christphralden/christphralden"
+homebrew_install_path: "/opt/homebrew"
+homebrew_list:
+  - fzf
+  - rigrep
+  - bat
+  - tree
+  - zoxide
+  - lsd
+
