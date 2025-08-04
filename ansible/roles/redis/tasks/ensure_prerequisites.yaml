@@ -1,0 +1,85 @@
+---
+- name: ensure_prerequisites | Create Redis service directory
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ redis_install_dir }}"
+    - "{{ redis_data_dir }}"
+
+- name: ensure_prerequisites | Check if our Redis container is already running
+  shell: docker ps --filter "name={{ redis_container_name }}" --quiet
+  register: existing_redis
+
+- name: ensure_prerequisites | Skip port check if our container exists
+  debug:
+    msg: "[INFO] Our Redis container ({{ redis_container_name }}) is already running. Skipping port conflict check."
+  when: existing_redis.stdout != ""
+
+- name: ensure_prerequisites | Check port availability (only if our container not running)
+  block:
+    - name: ensure_prerequisites | Check what's bound to the port
+      shell: |
+        if command -v lsof >/dev/null 2>&1; then
+          lsof -i :{{ redis_port }} 2>/dev/null | grep LISTEN || echo "PORT_FREE"
+        elif command -v netstat >/dev/null 2>&1; then
+          netstat -an 2>/dev/null | grep ":{{ redis_port }} .*LISTEN" || echo "PORT_FREE"
+        elif command -v ss >/dev/null 2>&1; then
+          ss -ln 2>/dev/null | grep ":{{ redis_port }} " || echo "PORT_FREE"
+        else
+          echo "PORT_FREE"
+        fi
+      register: port_binding_check
+
+    - name: ensure_prerequisites | Display port binding status
+      debug:
+        msg: |
+          [INFO] Port {{ redis_port }} binding check:
+          {{ port_binding_check.stdout }}
+
+    - name: ensure_prerequisites | Check if port is actually free
+      set_fact:
+        port_is_free: "{{ 'PORT_FREE' in port_binding_check.stdout }}"
+
+    - name: ensure_prerequisites | Allow deployment if port is free
+      debug:
+        msg: "[INFO] Port {{ redis_port }} is available for Redis deployment."
+      when: port_is_free | bool
+
+    - name: ensure_prerequisites | Get detailed port usage (if port is bound)
+      shell: |
+        echo "=== WHAT'S USING PORT {{ redis_port }}? ==="
+        if command -v lsof >/dev/null 2>&1; then
+          lsof -i :{{ redis_port }} 2>/dev/null || echo "No lsof data available"
+        fi
+        echo ""
+        echo "=== DOCKER CONTAINERS ON THIS PORT ==="
+        docker ps --format "{{.Names}} | {{.Image}} | {{.Ports}}" | grep ":{{ redis_port }}" || echo "No Docker containers using this port"
+        echo ""
+        echo "=== SYSTEM SERVICES ==="
+        if command -v brew >/dev/null 2>&1; then
+          brew services list | grep -i redis || echo "No Redis system services"
+        elif command -v systemctl >/dev/null 2>&1; then
+          systemctl list-units --type=service | grep -i redis || echo "No Redis system services"
+        else
+          echo "Cannot check system services"
+        fi
+      register: detailed_port_usage
+      when: not (port_is_free | bool)
+
+    - name: ensure_prerequisites | Fail with detailed conflict information
+      fail:
+        msg: |
+          [ERROR] PORT CONFLICT: Port {{ redis_port }} is already bound by another service!
+
+          {{ detailed_port_usage.stdout }}
+      when: not (port_is_free | bool)
+
+  when: existing_redis.stdout == ""
+
+- name: ensure_prerequisites | Create Redis configuration
+  template:
+    src: redis.conf.j2
+    dest: "{{ redis_install_dir }}/redis.conf"
+    mode: "0644"

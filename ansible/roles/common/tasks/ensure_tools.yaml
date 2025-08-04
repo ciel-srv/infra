@@ -1,0 +1,15 @@
+---
+- name: ensure_tools | Install Redis CLI via Homebrew
+  homebrew:
+    name: redis
+    state: present
+  register: redis_cli_installed
+
+- name: ensure_tools | Verify Redis CLI installation
+  command: redis-cli --version
+  register: redis_cli_version
+  changed_when: false
+
+- name: ensure_tools | Display Redis CLI version
+  debug:
+    msg: "Redis CLI installed: {{ redis_cli_version.stdout }}"

@@ -1,0 +1,28 @@
+---
+- name: deploy_service | Generate docker-compose.yml
+  template:
+    src: docker-compose.yml.j2
+    dest: "{{ redis_install_dir }}/docker-compose.yml"
+    mode: "0644"
+  register: compose_config
+
+- name: deploy_service | Pull Redis image
+  command: docker compose pull
+  args:
+    chdir: "{{ redis_install_dir }}"
+  when: compose_config.changed
+
+- name: deploy_service | Start Redis service
+  command: docker compose up -d
+  args:
+    chdir: "{{ redis_install_dir }}"
+  register: redis_started
+
+- name: deploy_service | Display deployment status
+  debug:
+    msg: |
+      [INFO] Redis deployment initiated
+      Service: {{ redis_service_name }}
+      Port: {{ redis_port }}
+      Data: {{ redis_data_dir }}
+      Network: {{ docker_network_name }}

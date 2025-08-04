@@ -1,0 +1,44 @@
+---
+- name: deploy_service | Remove repository docker-compose files (take control)
+  file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ firecrawl_install_dir }}/docker-compose.yml"
+    - "{{ firecrawl_install_dir }}/docker-compose.yaml"
+    - "{{ firecrawl_install_dir }}/docker-compose.override.yml"
+  register: repo_compose_removed
+
+- name: deploy_service | Generate own docker-compose.yml
+  template:
+    src: docker-compose.yml.j2
+    dest: "{{ firecrawl_install_dir }}/docker-compose.yml"
+    mode: "0644"
+  register: compose_config
+
+- name: deploy_service | Generate environment file
+  template:
+    src: firecrawl.env.j2
+    dest: "{{ firecrawl_install_dir }}/.env"
+    mode: "0644"
+  register: env_config
+
+- name: deploy_service | Pull Docker images
+  command: docker compose pull
+  args:
+    chdir: "{{ firecrawl_install_dir }}"
+  when: env_config.changed
+
+- name: deploy_service | Start Firecrawl services
+  command: docker compose up -d
+  args:
+    chdir: "{{ firecrawl_install_dir }}"
+  register: firecrawl_started
+
+- name: deploy_service | Display deployment status
+  debug:
+    msg: |
+      [INFO] Firecrawl deployment initiated
+      API: http://localhost:{{ firecrawl_port }}
+      Playwright: http://localhost:{{ playwright_port }}
+      Redis: {{ redis_host }}:{{ redis_port }}

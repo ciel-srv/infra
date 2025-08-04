@@ -1,0 +1,32 @@
+---
+- name: manage_service | Stop Firecrawl services
+  command: docker compose down
+  args:
+    chdir: "{{ firecrawl_install_dir }}"
+  when: service_action in ['stop', 'restart']
+
+- name: manage_service | Start Firecrawl services
+  command: docker compose up -d
+  args:
+    chdir: "{{ firecrawl_install_dir }}"
+  when: service_action in ['start', 'restart', 'deploy']
+
+- name: manage_service | Get service status
+  command: docker compose ps --format json
+  args:
+    chdir: "{{ firecrawl_install_dir }}"
+  register: service_status
+  when: service_action == 'status'
+
+- name: manage_service | Display service status
+  debug:
+    msg: |
+      [INFO] Firecrawl Service Status:
+      {{ service_status.stdout | from_json | json_query('[].{Name: Name, Status: State, Health: Health}') | to_nice_yaml }}
+  when: service_action == 'status'
+
+- name: manage_service | Show service logs
+  command: docker compose logs --tail=50 -f
+  args:
+    chdir: "{{ firecrawl_install_dir }}"
+  when: service_action == 'logs'

@@ -1,0 +1,31 @@
+---
+- name: validate_dependencies | Check if Redis is required and running
+  block:
+    - name: validate_dependencies | Test Redis connectivity
+      wait_for:
+        host: localhost
+        port: "{{ redis_port }}"
+        timeout: 5
+      register: redis_available
+
+    - name: validate_dependencies | Verify Redis response
+      command: redis-cli -h localhost -p {{ redis_port }} ping
+      register: redis_ping
+      failed_when: redis_ping.stdout != "PONG"
+
+    - name: validate_dependencies | Display Redis status
+      debug:
+        msg: "[INFO] Redis dependency satisfied ({{ redis_host }}:{{ redis_port }})"
+
+  rescue:
+    - name: validate_dependencies | Redis dependency failed
+      fail:
+        msg: |
+          [FAIL] Redis dependency not met!
+
+          Firecrawl requires Redis to be running on {{ redis_host }}:{{ redis_port }}
+
+          To fix this:
+          1. Deploy Redis first: ./manage-services.sh redis deploy
+          2. Or disable Redis: -e redis_enabled=false
+  when: redis_enabled

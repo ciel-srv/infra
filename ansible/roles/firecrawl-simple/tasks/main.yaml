@@ -1,0 +1,41 @@
+---
+- name: Include common Docker tasks
+  include_role:
+    name: common
+    tasks_from: ensure_docker
+  tags: [prerequisites, docker]
+
+- name: Include Docker validation
+  include_role:
+    name: common
+    tasks_from: validate_docker
+  tags: [prerequisites, docker]
+
+- name: Include Firecrawl prerequisites
+  include_tasks: ensure_prerequisites.yaml
+  tags: [prerequisites, setup]
+
+- name: Include Redis dependency check
+  include_tasks: validate_dependencies.yaml
+  when: redis_enabled
+  tags: [prerequisites, dependencies]
+
+- name: Include service deployment
+  include_tasks: deploy_service.yaml
+  when: service_action in ['deploy', 'start', 'restart']
+  tags: [deploy, service]
+
+- name: Include service management
+  include_tasks: manage_service.yaml
+  when: service_action in ['start', 'stop', 'restart', 'status', 'logs']
+  tags: [manage, service]
+
+- name: Include service validation
+  include_tasks: validate_service.yaml
+  when: service_action in ['deploy', 'start', 'restart', 'status']
+  tags: [validate, health]
+
+- name: Include cleanup tasks
+  include_tasks: cleanup_service.yaml
+  when: service_action == 'destroy'
+  tags: [cleanup, destroy]

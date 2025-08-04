@@ -1,6 +1,6 @@
 ---
-# Run pre development setups
 - name: Configure Pre Development Setup
   hosts: mac_mini
+  tags: [pre-dev]
   roles:
     - pre-dev

@@ -1,0 +1,23 @@
+---
+- name: validate_docker | Check if Docker Desktop is running
+  command: docker info
+  register: docker_status
+  failed_when: false
+  changed_when: false
+
+- name: validate_docker | Start Docker Desktop if not running
+  block:
+    - name: validate_docker | Launch Docker Desktop
+      command: open -a Docker
+
+    - name: validate_docker | Wait for Docker to be ready
+      command: docker info
+      register: docker_ready
+      until: docker_ready.rc == 0
+      retries: "{{ health_check_retries }}"
+      delay: "{{ health_check_delay }}"
+
+    - name: validate_docker | Display Docker startup status
+      debug:
+        msg: "[INFO] Docker Desktop is now running"
+  when: docker_status.rc != 0
