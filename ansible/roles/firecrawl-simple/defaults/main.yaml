@@ -1,0 +1,28 @@
+---
+# Configurations
+firecrawl_service_name: "firecrawl-simple"
+firecrawl_install_dir: "{{ services_base_dir }}/firecrawl-simple"
+firecrawl_repo: "https://github.com/devflowinc/firecrawl-simple.git"
+
+# Network
+firecrawl_port: 3002
+playwright_port: 3000
+
+# Redis
+redis_enabled: true
+redis_host: "{{ 'shared-redis' if redis_enabled else 'localhost' }}"
+redis_port: 5555
+redis_database: 0
+
+# Performance
+firecrawl_workers: 4
+playwright_max_concurrency: 5
+
+# Docker
+firecrawl_api_image: "trieve/firecrawl:v0.0.46"
+playwright_image: "trieve/puppeteer-service-ts:v0.0.6"
+firecrawl_container_name: "firecrawl-api"
+playwright_container_name: "firecrawl-playwright"
+
+# Health check
+firecrawl_health_endpoint: "/health"

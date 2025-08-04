@@ -1,0 +1,36 @@
+# Redis Docker Compose Configuration
+# {{ ansible_managed }}
+
+name: shared-redis
+
+services:
+  redis:
+    image: {{ redis_image }}
+    container_name: {{ redis_container_name }}
+    hostname: {{ redis_container_name }}
+    ports:
+      - "{{ redis_port }}:{{ redis_host }}"
+    volumes:
+      - {{ redis_data_dir }}:/data
+      - {{ redis_install_dir }}/redis.conf:/usr/local/etc/redis/redis.conf
+    command: redis-server /usr/local/etc/redis/redis.conf
+    networks:
+      - {{ docker_network_name }}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  {{ docker_network_name }}:
+    external: true
+    
+# Generated at: {{ ansible_date_time.iso8601 }}

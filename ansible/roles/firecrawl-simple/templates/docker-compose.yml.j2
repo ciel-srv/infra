@@ -1,0 +1,115 @@
+# Firecrawl Docker Compose Custom implementation with ARM64 support
+# {{ ansible_managed }}
+
+name: firecrawl-simple
+
+services:
+  puppeteer-service:
+    image: browserless/chrome:latest  # ARM64 compatible
+    container_name: {{ playwright_container_name }}
+    ports:
+      - "{{ playwright_port }}:3000"
+    networks:
+      - {{ docker_network_name }}
+    environment:
+      - PORT=3000
+      - MAX_CONCURRENT_SESSIONS={{ playwright_max_concurrency }}
+      - DEFAULT_BLOCK_ADS=true
+      - DEFAULT_STEALTH=true
+      - PROXY_SERVER=${PROXY_SERVER:-}
+      - PROXY_USERNAME=${PROXY_USERNAME:-}
+      - PROXY_PASSWORD=${PROXY_PASSWORD:-}
+      - TWOCAPTCHA_TOKEN=${TWOCAPTCHA_TOKEN:-}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/json/version || curl -f http://localhost:3000/ || exit 1"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  api:
+    image: trieve/firecrawl 
+    platform: linux/amd64
+    container_name: {{ firecrawl_container_name }}
+    ports:
+      - "{{ firecrawl_port }}:3002"
+    depends_on:
+      puppeteer-service:
+        condition: service_healthy
+    networks:
+      - {{ docker_network_name }}
+    environment:
+{% if redis_enabled %}
+      - REDIS_URL=redis://{{ redis_host }}:{{ redis_port }}/{{ redis_database }}
+      - REDIS_RATE_LIMIT_URL=redis://{{ redis_host }}:{{ redis_port }}/{{ redis_database }}
+{% else %}
+      - REDIS_URL=redis://redis:6379
+      - REDIS_RATE_LIMIT_URL=redis://redis:6379
+{% endif %}
+      - PLAYWRIGHT_MICROSERVICE_URL=http://{{ playwright_container_name }}:3000
+      - PORT={{ firecrawl_port }}
+      - HOST=0.0.0.0
+      - NUM_WORKERS_PER_QUEUE={{ firecrawl_workers }}
+      - BULL_AUTH_KEY=${BULL_AUTH_KEY:-{{ ansible_hostname }}-secret}
+      - TEST_API_KEY=${TEST_API_KEY:-test-{{ ansible_hostname }}}
+      - LOGGING_LEVEL=info
+      - MAX_RAM=0.95
+      - MAX_CPU=0.95
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["pnpm", "run", "start:production"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:{{ firecrawl_port }}{{ firecrawl_health_endpoint }} || exit 1"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  worker:
+    image: trieve/firecrawl:v0.0.46  # Same pre-built image as API
+    platform: linux/amd64
+    container_name: {{ firecrawl_container_name }}-worker
+    depends_on:
+      puppeteer-service:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    networks:
+      - {{ docker_network_name }}
+    environment:
+{% if redis_enabled %}
+      - REDIS_URL=redis://{{ redis_host }}:{{ redis_port }}/{{ redis_database }}
+      - REDIS_RATE_LIMIT_URL=redis://{{ redis_host }}:{{ redis_port }}/{{ redis_database }}
+{% else %}
+      - REDIS_URL=redis://redis:6379
+      - REDIS_RATE_LIMIT_URL=redis://redis:6379
+{% endif %}
+      - PLAYWRIGHT_MICROSERVICE_URL=http://{{ playwright_container_name }}:3000
+      - PORT={{ firecrawl_port }}
+      - HOST=0.0.0.0
+      - NUM_WORKERS_PER_QUEUE={{ firecrawl_workers }}
+      - BULL_AUTH_KEY=${BULL_AUTH_KEY:-{{ ansible_hostname }}-secret}
+      - TEST_API_KEY=${TEST_API_KEY:-test-{{ ansible_hostname }}}
+      - LOGGING_LEVEL=info
+      - MAX_RAM=0.95
+      - MAX_CPU=0.95
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["pnpm", "run", "workers"]
+    restart: unless-stopped
+
+{% if not redis_enabled %}
+  redis:
+    image: redis:alpine
+    container_name: {{ firecrawl_container_name }}-redis
+    networks:
+      - {{ docker_network_name }}
+    command: redis-server --bind 0.0.0.0
+    restart: unless-stopped
+{% endif %}
+
+networks:
+  {{ docker_network_name }}:
+    external: true

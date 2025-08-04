@@ -1,0 +1,31 @@
+---
+- name: validate_service | Wait for Redis port to be available
+  wait_for:
+    host: localhost
+    port: "{{ redis_port }}"
+    delay: "{{ health_check_delay }}"
+    timeout: "{{ health_check_timeout }}"
+
+- name: validate_service | Test Redis connectivity
+  command: docker exec {{ redis_container_name }} redis-cli ping
+  register: redis_ping
+  retries: "{{ health_check_retries }}"
+  delay: "{{ health_check_delay }}"
+  until: redis_ping.stdout == "PONG"
+
+- name: validate_service | Test Redis info
+  command: docker exec {{ redis_container_name }} redis-cli info server
+  register: redis_info
+
+- name: validate_service | Display Redis health status
+  debug:
+    msg: |
+      [INFO] Redis Health Check Passed
+
+      Connection: localhost:{{ redis_port }}
+      Status: {{ redis_ping.stdout }}
+      Memory: {{ redis_max_memory }}
+
+      Test commands:
+      redis-cli -p {{ redis_port }} ping
+      docker exec {{ redis_container_name }} redis-cli info

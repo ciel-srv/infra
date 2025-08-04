@@ -1,0 +1,35 @@
+---
+- name: ensure_docker | Check if Docker is installed
+  command: which docker
+  register: docker_installed
+  failed_when: false
+  changed_when: false
+
+- name: ensure_docker | Install Docker if not present
+  block:
+    - name: ensure_docker | Install Docker via Homebrew
+      homebrew:
+        name: docker
+        state: present
+
+    - name: ensure_docker | Install Docker Compose via Homebrew
+      homebrew:
+        name: docker-compose
+        state: present
+  when: docker_installed.rc != 0
+
+- name: ensure_docker | Verify Docker version
+  command: docker --version
+  register: docker_version_output
+  changed_when: false
+
+- name: ensure_docker | Parse Docker version
+  set_fact:
+    docker_version: "{{ docker_version_output.stdout | regex_search('([0-9]+\\.[0-9]+)') }}"
+
+- name: ensure_docker | Validate Docker version
+  assert:
+    that:
+      - docker_version is version(docker_required_version, '>=')
+    fail_msg: "[FAIL] Docker version {{ docker_version }} is below required {{ docker_required_version }}"
+    success_msg: "[SUCCESS] Docker version {{ docker_version }} meets requirements"

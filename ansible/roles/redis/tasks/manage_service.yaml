@@ -1,0 +1,34 @@
+---
+- name: manage_service | Stop Redis service
+  command: docker compose down
+  args:
+    chdir: "{{ redis_install_dir }}"
+  when: service_action in ['stop', 'restart']
+  register: redis_stopped
+
+- name: manage_service | Start Redis service
+  command: docker compose up -d
+  args:
+    chdir: "{{ redis_install_dir }}"
+  when: service_action in ['start', 'restart', 'deploy']
+  register: redis_started
+
+- name: manage_service | Get service status
+  command: docker compose ps --format json
+  args:
+    chdir: "{{ redis_install_dir }}"
+  register: service_status
+  when: service_action == 'status'
+
+- name: manage_service | Display service status
+  debug:
+    msg: |
+      [INFO] Redis Service Status:
+      {{ service_status.stdout | from_json | json_query('[].{Name: Name, Status: State, Health: Health}') | to_nice_yaml }}
+  when: service_action == 'status'
+
+- name: manage_service | Show service logs
+  command: docker compose logs --tail=50 -f
+  args:
+    chdir: "{{ redis_install_dir }}"
+  when: service_action == 'logs'

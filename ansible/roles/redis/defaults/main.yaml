@@ -1,0 +1,17 @@
+---
+# Configurations
+redis_service_name: "shared-redis"
+redis_install_dir: "{{ services_base_dir }}/redis"
+redis_port: 5555
+redis_host: 6379
+redis_max_memory: "512mb"
+redis_max_memory_policy: "allkeys-lru"
+redis_persistence: true
+redis_data_dir: "{{ redis_install_dir }}/data"
+
+# Docker
+redis_image: "redis:7-alpine"
+redis_container_name: "shared-redis"
+
+# Health check
+redis_health_check_enabled: true

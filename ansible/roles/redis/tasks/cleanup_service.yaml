@@ -1,0 +1,19 @@
+---
+- name: cleanup_service | Stop and remove Redis containers
+  command: docker compose down -v
+  args:
+    chdir: "{{ redis_install_dir }}"
+  ignore_errors: yes
+
+- name: cleanup_service | Remove Redis images
+  command: docker rmi {{ redis_image }}
+  ignore_errors: yes
+
+- name: cleanup_service | Remove service directory
+  file:
+    path: "{{ redis_install_dir }}"
+    state: absent
+
+- name: cleanup_service | Display cleanup status
+  debug:
+    msg: "[INFO] Redis service completely removed"

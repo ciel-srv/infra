@@ -1,0 +1,43 @@
+---
+- name: validate_service | Wait for Playwright service
+  wait_for:
+    host: localhost
+    port: "{{ playwright_port }}"
+    delay: "{{ health_check_delay }}"
+    timeout: "{{ health_check_timeout }}"
+
+- name: validate_service | Wait for Firecrawl API
+  wait_for:
+    host: localhost
+    port: "{{ firecrawl_port }}"
+    delay: "{{ health_check_delay }}"
+    timeout: "{{ health_check_timeout }}"
+
+- name: validate_service | Test Firecrawl API endpoint
+  uri:
+    url: "http://localhost:{{ firecrawl_port }}/v1/scrape"
+    method: POST
+    headers:
+      Content-Type: "application/json"
+    body_format: json
+    body:
+      url: "https://httpbin.org/html"
+    status_code: [200, 201, 202]
+    timeout: 30
+  register: api_test
+  retries: "{{ health_check_retries }}"
+  delay: "{{ health_check_delay }}"
+
+- name: validate_service | Display Firecrawl health status
+  debug:
+    msg: |
+      [INFO] Firecrawl Health Check Passed
+
+      API: http://localhost:{{ firecrawl_port }}
+      Playwright: http://localhost:{{ playwright_port }}
+      Status: {{ api_test.status }}
+
+      Test command:
+      curl -X POST http://localhost:{{ firecrawl_port }}/v1/scrape \
+        -H 'Content-Type: application/json' \
+        -d '{"url": "https://example.com"}'

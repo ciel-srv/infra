@@ -1,0 +1,22 @@
+---
+services_base_dir: "{{ ansible_env.HOME }}/services"
+docker_network_name: "services-network"
+
+# Service actions
+valid_actions:
+  - deploy
+  - start
+  - stop
+  - restart
+  - status
+  - destroy
+  - logs
+
+# Docker
+docker_required_version: "20.10"
+docker_compose_required_version: "2.0"
+
+# Health check
+health_check_timeout: 60
+health_check_retries: 10
+health_check_delay: 5

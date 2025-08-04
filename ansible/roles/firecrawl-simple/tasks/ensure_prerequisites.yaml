@@ -1,0 +1,137 @@
+---
+- name: ensure_prerequisites | Create Firecrawl service directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ firecrawl_install_dir }}"
+    - "{{ firecrawl_install_dir }}/data"
+    - "{{ firecrawl_install_dir }}/logs"
+
+- name: ensure_prerequisites | Check if our Firecrawl containers are already running
+  shell: docker ps --filter "name={{ item }}" --quiet
+  register: existing_containers
+  loop:
+    - "{{ firecrawl_container_name }}"
+    - "{{ playwright_container_name }}"
+
+- name: ensure_prerequisites | Skip port check if our containers exist
+  debug:
+    msg: "[INFO] Our Firecrawl containers are already running. Skipping port conflict check."
+  when: existing_containers.results | selectattr('stdout', '!=', '') | list | length > 0
+
+- name: ensure_prerequisites | Check port availability (only if our containers not running)
+  block:
+    - name: ensure_prerequisites | Check what's bound to each port
+      shell: |
+        if command -v lsof >/dev/null 2>&1; then
+          lsof -i :{{ item }} 2>/dev/null | grep LISTEN || echo "PORT_FREE"
+        elif command -v netstat >/dev/null 2>&1; then
+          netstat -an 2>/dev/null | grep ":{{ item }} .*LISTEN" || echo "PORT_FREE"
+        elif command -v ss >/dev/null 2>&1; then
+          ss -ln 2>/dev/null | grep ":{{ item }} " || echo "PORT_FREE"
+        else
+          echo "PORT_FREE"
+        fi
+      register: port_binding_checks
+      loop:
+        - "{{ firecrawl_port }}"
+        - "{{ playwright_port }}"
+
+    - name: ensure_prerequisites | Display port binding status
+      debug:
+        msg: |
+          [INFO] Port {{ item.item }} binding check:
+          {{ item.stdout }}
+      loop: "{{ port_binding_checks.results }}"
+
+    - name: ensure_prerequisites | Check if ports are actually free
+      set_fact:
+        ports_are_free: "{{ port_binding_checks.results | selectattr('stdout', 'search', 'PORT_FREE') | list | length == 2 }}"
+
+    - name: ensure_prerequisites | Allow deployment if ports are free
+      debug:
+        msg: "[INFO] Ports {{ firecrawl_port }} and {{ playwright_port }} are available for Firecrawl deployment."
+      when: ports_are_free | bool
+
+    - name: ensure_prerequisites | Get detailed port usage (if ports are bound)
+      shell: |
+        echo "=== WHAT'S USING FIRECRAWL PORTS? ==="
+        for port in {{ firecrawl_port }} {{ playwright_port }}; do
+          echo "--- Port $port ---"
+          if command -v lsof >/dev/null 2>&1; then
+            lsof -i :$port 2>/dev/null || echo "No lsof data available for port $port"
+          fi
+          echo ""
+          echo "=== DOCKER CONTAINERS ON PORT $port ==="
+          docker ps --format "{{.Names}} | {{.Image}} | {{.Ports}}" | grep ":$port" || echo "No Docker containers using port $port"
+          echo ""
+        done
+        echo "=== SYSTEM SERVICES ==="
+        if command -v brew >/dev/null 2>&1; then
+          brew services list | grep -E "(firecrawl|nodejs|node)" || echo "No related system services"
+        elif command -v systemctl >/dev/null 2>&1; then
+          systemctl list-units --type=service | grep -E "(firecrawl|nodejs|node)" || echo "No related system services"
+        else
+          echo "Cannot check system services"
+        fi
+      register: detailed_port_usage
+      when: not (ports_are_free | bool)
+
+    - name: ensure_prerequisites | Fail with detailed conflict information
+      fail:
+        msg: |
+          [ERROR] PORT CONFLICT: One or more Firecrawl ports are already bound by another service!
+          Required ports: {{ firecrawl_port }} (API), {{ playwright_port }} (Playwright)
+          {{ detailed_port_usage.stdout }}
+      when: not (ports_are_free | bool)
+  when: existing_containers.results | selectattr('stdout', '!=', '') | list | length == 0
+
+- name: ensure_prerequisites | Check Redis connectivity (if enabled)
+  block:
+    - name: ensure_prerequisites | Test Redis connection
+      shell: |
+        if docker ps --filter "name={{ redis_host }}" --quiet | grep -q .; then
+          echo "REDIS_CONTAINER_RUNNING"
+          if docker exec {{ redis_host }} redis-cli ping 2>/dev/null; then
+            echo "REDIS_PING_SUCCESS"
+          else
+            echo "REDIS_PING_FAILED"
+          fi
+        else
+          echo "REDIS_CONTAINER_NOT_RUNNING"
+        fi
+      register: redis_check
+      when: redis_enabled | bool
+
+    - name: ensure_prerequisites | Display Redis connectivity status
+      debug:
+        msg: |
+          [INFO] Redis connectivity check:
+          Host: {{ redis_host }}
+          Port: {{ redis_port }}
+          Status: {{ redis_check.stdout_lines | join(', ') }}
+      when: redis_enabled | bool
+
+    - name: ensure_prerequisites | Warn if Redis is not available
+      debug:
+        msg: |
+          [WARN] Redis is enabled but not accessible!
+          Expected container: {{ redis_host }}
+          You may need to deploy Redis first: ./manage.sh redis deploy
+      when:
+        - redis_enabled | bool
+        - "'REDIS_CONTAINER_NOT_RUNNING' in redis_check.stdout or 'REDIS_PING_FAILED' in redis_check.stdout"
+
+- name: ensure_prerequisites | Remove existing directory for clean setup
+  file:
+    path: "{{ firecrawl_install_dir }}"
+    state: absent
+
+- name: ensure_prerequisites | Clone Firecrawl repository (clean)
+  git:
+    repo: "{{ firecrawl_repo }}"
+    dest: "{{ firecrawl_install_dir }}"
+    version: main
+  register: repo_cloned

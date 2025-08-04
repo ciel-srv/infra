@@ -1,0 +1,19 @@
+---
+- name: cleanup_service | Stop and remove Firecrawl containers
+  command: docker compose down -v
+  args:
+    chdir: "{{ firecrawl_install_dir }}"
+  ignore_errors: yes
+
+- name: cleanup_service | Remove Firecrawl images
+  command: docker rmi {{ firecrawl_api_image }} {{ playwright_image }}
+  ignore_errors: yes
+
+- name: cleanup_service | Remove service directory
+  file:
+    path: "{{ firecrawl_install_dir }}"
+    state: absent
+
+- name: cleanup_service | Display cleanup status
+  debug:
+    msg: "[INFO] Firecrawl service completely removed"

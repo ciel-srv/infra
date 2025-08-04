@@ -1,0 +1,13 @@
+---
+- name: Manage Firecrawl Simple Service
+  hosts: firecrawl_hosts
+  vars:
+    service_action: "{{ svc_action | default('deploy') }}"
+  pre_tasks:
+    - name: Validate service action
+      assert:
+        that:
+          - service_action in valid_actions
+        fail_msg: "Invalid action '{{ service_action }}'. Valid actions: {{ valid_actions | join(', ') }}"
+  roles:
+    - firecrawl-simple
